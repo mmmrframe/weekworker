@@ -128,6 +128,7 @@ button:disabled{opacity:.5;cursor:default}
 </main>
 <dialog id="exchange">
 <h2>Календарь</h2>
+<button id="reviewCalendar">Сверка календарей</button>
 <label>Экспорт задач<select id="scope"><option value="year">Выбранный год</option><option value="filter">По фильтрам доски</option><option value="all">Все годы</option></select></label>
 <p class="sub">Если время не задано, используем время напоминания в тот же день или создаём событие на весь день. Если дата не задана, используем понедельник недели.</p>
 <button class="main" id="exportCal">Скачать .ics</button>
@@ -440,7 +441,8 @@ $('form').onsubmit=e=>{
  }
  check()
 }
-$('remove').onclick=()=>{if(confirm('Удалить задачу?')){tasks=tasks.filter(t=>t!==editing);$('editor').close();save()}}
+$('remove').onclick=()=>{if(confirm('Удалить задачу?')){const id=editing.id;tasks=tasks.filter(t=>t!==editing);$('editor').close();save()
+ try{if(!locked&&!JSON.parse(localStorage.getItem(key)).some(t=>t.id===id))localStorage.setItem(removedKey,JSON.stringify([...new Set([...removedIds(),id])]))}catch{}}}
 function download(name,body,type){
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([body],{type}));a.download=name;a.click()
@@ -559,6 +561,37 @@ function parseCalendar(raw){
  return {items:items.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),skipped,duplicates,series}
 }
 
+const removedKey='weekworker.removed.v1'
+function removedIds(){
+ try{
+  const ids=JSON.parse(localStorage.getItem(removedKey)||'[]')
+  return Array.isArray(ids)?ids.filter(x=>typeof x==='string'&&!tasks.some(t=>t.id===x)):[]
+ }catch{return []}
+}
+function syncRows(){
+ return tasks.map(t=>({
+  'WW-ID':t.id,задача:t.title,дата:t.date||t.week,время:t.time||null,
+  минут:t.time?t.minutes||15:null,дней:t.time?null:t.days||1,
+  напоминание:t.done?null:t.alarm||null,
+  группа:groups.find(g=>g.id===t.group)?.name||null,
+  исполнитель:t.assignee||null,статус:t.done?'Готово':t.status||'В работе'
+ })).sort((a,b)=>a.дата.localeCompare(b.дата))
+}
+function reviewCalendar(){
+ const main=document.querySelector('main')
+ const rows=syncRows()
+ const back=button('','← На доску',()=>location.assign(location.pathname))
+ main.replaceChildren(back,el('h1','','Сверка календарей'),el('p','',locked?'Хранилище недоступно':'Все годы · Задач — '+rows.length+' · '+Intl.DateTimeFormat().resolvedOptions().timeZone))
+ const data=el('textarea','','')
+ data.readOnly=true
+ data.setAttribute('aria-label','Данные для сверки')
+ data.style.cssText='width:100%;height:60vh;padding:16px;border:1px solid var(--line);border-radius:12px;margin-top:16px;line-height:1.6'
+ data.value=locked?'':rows.map(row=>JSON.stringify(row)).concat(removedIds().map(id=>JSON.stringify({'WW-ID':id,статус:'Удалено'}))).join('\n')
+ main.append(data)
+ document.querySelector('header').hidden=true
+ document.querySelector('header').style.display='none'
+}
+$('reviewCalendar').onclick=()=>window.open('?view=sync#calendar-sync','_blank','noopener')
 let staging=[]
 function exportList(){
  const scope=$('scope').value
@@ -667,8 +700,13 @@ function check(){
  try{if(allowed())new Notification('Weekworker',{body:msg})}catch{}
  due.forEach(t=>t.sent=true);save()
 }
-window.addEventListener('storage',e=>{if(e.key===groupKey){groups=JSON.parse(e.newValue)||defaults;render()}if(e.key===key){tasks=JSON.parse(e.newValue||'[]');render()}})
+window.addEventListener('storage',e=>{if(e.key===groupKey){groups=JSON.parse(e.newValue)||defaults;if($('board'))render()}if(e.key===key){tasks=JSON.parse(e.newValue||'[]');if($('board'))render()}})
 let todayKey=current()
+if(location.hash==='#calendar-sync'){
+ reviewCalendar()
+ window.addEventListener('storage',reviewCalendar)
+}else{
 jump(todayKey);check();setInterval(()=>{if(todayKey!==current()){todayKey=current();render()}check()},15000)
+}
 </script>
 </html>
