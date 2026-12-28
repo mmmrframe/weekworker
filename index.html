@@ -93,10 +93,18 @@ section:has(.archive:only-child){margin-bottom:6px}
 section:has(.archive:only-child)+section:has(.row){margin-top:22px}
 @media(max-width:950px){.folds{display:flex}.archive{align-items:flex-start}.month{width:110px}}
 @media(max-width:700px){.archive{display:block}.folds{display:grid;grid-template-columns:repeat(2,1fr)}.fold{padding:5px;font-size:12px}.chip{padding:6px 9px}#groups .plain{margin-left:0}.groupLine input{font-size:16px}}
+#calList{max-height:30vh;overflow:auto}
+#calList p{padding:6px 0;border-bottom:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
+#calInfo:empty{display:none}
+button:disabled{opacity:.5;cursor:default}
+#exchange{width:min(490px,94vw)}
+@media(max-width:700px){#calendar span{display:none}#calendar{padding:9px}}
+@media(max-width:410px){header .brand{font-size:15px;gap:4px}header .icon,header #calendar,header .main{padding:6px}}
 </style>
 <header>
 <div class="brand"><span class="logo"><i></i><i></i><i></i></span>Weekworker</div>
 <div class="search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg><input type="search" id="query" placeholder="Поиск по году" aria-label="Поиск по году"></div>
+<button id="calendar" aria-label="Календарь" title="Импорт и экспорт .ics"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15h8"/></svg><span>Календарь</span></button>
 <button class="icon" id="bell" aria-label="Напоминания" title="Напоминания"><svg viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0c0 5 2 5 2 7H3c0-2 2-2 2-7M10 20q2 3 4 0"/></svg></button>
 <button class="icon" id="settings" aria-label="Настройка доски" title="Настройка доски"><svg viewBox="0 0 24 24"><path d="M4 7h4m4 0h8M4 17h8m4 0h4"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg></button>
 <button class="main" id="newTask">＋ Задача</button>
@@ -105,16 +113,31 @@ section:has(.archive:only-child)+section:has(.row){margin-top:22px}
 <div class="tools"><h1>План на <span id="year"></span></h1>
 <button id="prev" aria-label="Предыдущий год">←</button><button id="next" aria-label="Следующий год">→</button>
 <button id="today">Эта неделя</button>
+
 <div class="tabs" id="tabs"></div></div>
 <div id="groups" role="group" aria-label="Фильтр по группе"></div><div id="board"></div>
 <footer>Weekworker · Данные хранятся в этом браузере<button class="plain" id="backup">Сохранить копию</button></footer>
 </main>
+<dialog id="exchange">
+<h2>Календарь</h2>
+<label>Экспорт задач<select id="scope"><option value="year">Выбранный год</option><option value="filter">По фильтрам доски</option><option value="all">Все годы</option></select></label>
+<p class="sub">Если время не задано, используем время напоминания в тот же день или создаём событие на весь день. Если дата не задана, используем понедельник недели.</p>
+<button class="main" id="exportCal">Скачать .ics</button>
+<hr style="width:100%;border:0;border-top:1px solid var(--line)">
+<label>Группа для импорта<select id="calGroup"></select></label>
+<p class="sub">Неделя определяется по началу события или сроку задачи. Для повторяющихся серий берём только первую дату. Файл обрабатывается в браузере.</p>
+<input type="file" id="calFile" accept=".ics,text/calendar" hidden>
+<button id="importCal">Выбрать файл .ics</button>
+<p id="calInfo" role="status"></p>
+<div id="calList" hidden></div>
+<div class="end"><button data-close>Закрыть</button><button class="main" id="applyCal" disabled>Импортировать</button></div>
+</dialog>
 <dialog id="editor"><form id="form">
 <h2 id="heading"></h2>
 <label>Задача<input id="title" required maxlength="500" placeholder="Что нужно сделать?"></label>
-<label>Любая дата нужной недели<input type="date" id="date" min="1900-01-01" max="9998-12-31" required></label>
+<label>Дата задачи в календаре<input type="date" id="date" min="1900-01-01" max="9998-12-31" required></label>
 <div>Группа</div><div class="choices" id="choices"></div><label>Отметка<select id="status"><option value="">Обычная</option><option>Важная</option><option>На стопе</option></select></label>
-<label>Напомнить по местному времени<input type="datetime-local" id="alarm"></label>
+<label>Время события (необязательно)<input type="time" id="calTime"></label><label>Напомнить по местному времени<input type="datetime-local" id="alarm"></label>
 <button type="button" class="plain" id="ics">Скачать для календаря (.ics)</button>
 <div class="end"><button type="button" class="danger" id="remove">Удалить</button><button type="button" data-close>Отмена</button><button class="main">Сохранить</button></div>
 </form></dialog>
@@ -223,11 +246,14 @@ function taskRow(t){
  const g=groups.find(g=>g.id===t.group)
  if(g){const badge=el('div','badge',g.name);badge.style.setProperty('--tone',g.color);b.append(badge,document.createElement('br'))}
  b.append(el('span','',t.title))
+ if(t.time||t.date&&t.date!==t.week)b.append(el('small','',parse(t.date||t.week).toLocaleDateString('ru',{day:'numeric',month:'short'})+' '+(t.time||'')))
  if(t.alarm&&!t.done)b.append(el('small',new Date(t.alarm)<=new Date()?'late':'','◷ '+stamp(t)))
  row.draggable=true;row.ondragstart=e=>e.dataTransfer.setData('text/weekworker',t.id)
  row.append(box,b);return row
 }
+let matched=[]
 function render(){
+ matched=[]
  $('year').textContent=year
  chips('groups',selected,id=>{selected=id;hiddenMatches.clear();render()})
  $('groups').append(button('plain','Настройка доски',settings))
@@ -252,7 +278,7 @@ function render(){
    total+=all.length;done+=count
    const visible=all.filter(t=>t.title.toLowerCase().includes(q)&&
     (filter==='Все'||(filter==='Готово'?t.done:!t.done&&(filter==='В работе'?!t.status.includes('стопе'):t.status===(filter==='Важные'?'Важная':filter)))))
-   hits+=visible.length
+   hits+=visible.length;matched.push(...visible)
    if(w.key<current()){
     const open=expanded.has(w.key)||(filtering&&visible.length>0&&!hiddenMatches.has(w.key))
     const b=fold(w.range,open,()=>toggle([w],open))
@@ -271,7 +297,7 @@ function render(){
    a.ondrop=e=>{
     e.preventDefault();a.classList.remove('over')
     const t=tasks.find(x=>x.id===e.dataTransfer.getData('text/weekworker'))
-    if(t){t.week=w.key;save()}
+    if(t){t.date=day(shift(parse(w.key),(parse(t.date||t.week).getDay()+6)%7));t.week=w.key;save()}
    }
    grid.append(a)
   }
@@ -302,7 +328,8 @@ function edit(k,t){
  editing=t
  choose((t?t.group:selected)||'none')
  $('heading').textContent=t?'Изменить задачу':'Новая задача'
- $('title').value=t?.title||'';$('date').value=k;$('alarm').value=t?.alarm||'';$('status').value=t?.status||''
+ $('calTime').value=t?.time||''
+ $('title').value=t?.title||'';$('date').value=t?.date||k;$('alarm').value=t?.alarm||'';$('status').value=t?.status||''
  $('remove').style.display=t?'':'none'
  $('editor').showModal();$('title').focus()
 }
@@ -315,7 +342,7 @@ $('form').onsubmit=e=>{
  const move=t.week!==week
  if(!editing)tasks.push(t)
  if(alarm!==t.alarm)t.sent=false
- Object.assign(t,{week,title,alarm,group:choice==='none'?'':choice,status:$('status').value})
+ Object.assign(t,{week,time:$('calTime').value,date:$('date').value,title,alarm,group:choice==='none'?'':choice,status:$('status').value})
  $('editor').close();save();if(move){
   if(selected!==choice)selected=''
   year=isoYear(parse(week));filter='Все';$('query').value=''
@@ -330,13 +357,187 @@ function download(name,body,type){
  a.href=URL.createObjectURL(new Blob([body],{type}));a.download=name;a.click()
  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
+
+const calEscape=s=>String(s).replace(/[\\,;]/g,c=>'\\'+c).replace(/\r\n?|\n/g,'\\n')
+const unescapeCal=s=>s.replace(/\\([nN\\,;])/g,(_,c)=>/[nN]/.test(c)?'\n':c)
+const utc=d=>d.toISOString().replace(/[-:]/g,'').split('.')[0]+'Z'
+const localTime=d=>day(d)+'T'+pad(d.getHours())+':'+pad(d.getMinutes())
+const eventId=t=>t.calendarId||t.id+'@weekworker'
+function calendarFile(list){
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Weekworker//Planner//RU','CALSCALE:GREGORIAN']
+ for(const t of list){
+  const date=t.date||t.week,time=t.time||(t.alarm?.startsWith(date)?t.alarm.slice(11,16):'')
+  const title=calEscape(t.title),g=groups.find(g=>g.id===t.group)
+  lines.push('BEGIN:VEVENT','UID:'+calEscape(eventId(t)),'DTSTAMP:'+utc(new Date()),'SUMMARY:'+title)
+  if(time){
+   lines.push('DTSTART:'+utc(new Date(date+'T'+time)),'DURATION:PT'+(Number.isSafeInteger(t.minutes)&&t.minutes>0?t.minutes:15)+'M')
+  }else{
+   lines.push('DTSTART;VALUE=DATE:'+date.replaceAll('-',''),'DURATION:P'+(Number.isSafeInteger(t.days)&&t.days>0?t.days:1)+'D')
+  }
+  if(g)lines.push('CATEGORIES:'+calEscape(g.name))
+  if(t.status)lines.push('X-WEEKWORKER-MARK:'+calEscape(t.status))
+  if(t.done)lines.push('X-WEEKWORKER-DONE:TRUE')
+  if(t.alarm&&!t.done){
+   const alarm=utc(new Date(t.alarm))
+   lines.push('X-WEEKWORKER-ALARM:'+alarm,'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER;VALUE=DATE-TIME:'+alarm,'DESCRIPTION:'+title,'END:VALARM')
+  }
+  lines.push('END:VEVENT')
+ }
+ lines.push('END:VCALENDAR','')
+ return lines.map(line=>line.match(/.{1,18}/gu)?.join('\r\n ')||'').join('\r\n')
+}
+function calendarDate(prop){
+ const m=prop.value.match(/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)?(Z)?)?$/i)
+ if(!m)throw Error()
+ const [y,mo,d,h,min,sec]=m.slice(1,7).map(x=>Number(x||0))
+ const date=m[1]+'-'+m[2]+'-'+m[3]
+ if(y<1900||y>9998||day(parse(date))!==date||h>23||min>59||sec>59)throw Error()
+ if(!m[4])return {date,time:'',ms:Date.UTC(y,mo-1,d)}
+ const target=Date.UTC(y,mo-1,d,h,min,sec)
+ let ms=target
+ if(!m[7]){
+  if(!prop.zone)ms=new Date(y,mo-1,d,h,min,sec).getTime()
+  else{
+   const fmt=new Intl.DateTimeFormat('en-GB',{timeZone:prop.zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})
+   for(let i=0;i<3;i++){
+    const p=Object.fromEntries(fmt.formatToParts(ms).map(x=>[x.type,+x.value]))
+    const delta=target-Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)
+    if(!delta)break
+    ms+=delta
+   }
+  }
+ }
+ const local=localTime(new Date(ms))
+ return {date:local.slice(0,10),time:local.slice(11),ms}
+}
+function parseCalendar(raw){
+ const stack=[],items=[],seen=new Set(tasks.map(eventId))
+ let entry,skipped=0,duplicates=0,series=0,found=false
+ function add(p){
+  if(p.STATUS?.value==='CANCELLED'){skipped++;return}
+  const start=calendarDate(p.DTSTART||p.DUE)
+  const title=unescapeCal(p.SUMMARY?.value||'').trim().replace(/\s+/g,' ').slice(0,500)||'Без названия'
+  const calendarId=unescapeCal(p.UID?.value||'')||JSON.stringify([start.date,start.time,title])
+  if(seen.has(calendarId)){duplicates++;return}
+  if(p.RRULE||p.RDATE)series++
+  const category=unescapeCal(p.CATEGORIES?.value||'').trim().toLowerCase()
+  const group=groups.find(g=>g.name.toLowerCase()===category)?.id||''
+  const t={id:uid(),calendarId,title,week:day(monday(parse(start.date))),date:start.date,time:start.time,group,
+   done:p.STATUS?.value==='COMPLETED'||p['X-WEEKWORKER-DONE']?.value==='TRUE',
+   status:['Важная','На стопе'].includes(p['X-WEEKWORKER-MARK']?.value)?p['X-WEEKWORKER-MARK'].value:'',alarm:''}
+  const dur=p.DURATION?.value.match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/)
+  const length=p.DTEND?(calendarDate(p.DTEND).ms-start.ms)/60000:dur?Number(dur[1]||0)*1440+Number(dur[2]||0)*60+Number(dur[3]||0):0
+  if(length>0&&length<5259600){
+   if(t.time)t.minutes=Math.ceil(length)
+   else t.days=Math.ceil(length/1440)
+  }
+  if(p['X-WEEKWORKER-ALARM'])t.alarm=localTime(new Date(calendarDate(p['X-WEEKWORKER-ALARM']).ms))
+  else if(p.TRIGGER){
+   const trigger=p.TRIGGER.value
+   const r=trigger.match(/^([+-]?)P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/)
+   if(r){
+    const offset=(+r[2]||0)*10080+(+r[3]||0)*1440+(+r[4]||0)*60+(+r[5]||0)
+    const base=t.time?start.ms:new Date(t.date+'T00:00').getTime()
+    const alarm=new Date(base+60000*((p.TRIGGER.end?length:0)+(r[1]==='-'?-offset:offset)))
+    if(alarm.getFullYear()>=1900&&alarm.getFullYear()<=9998)t.alarm=localTime(alarm)
+   }else if(trigger.endsWith('Z'))t.alarm=localTime(new Date(calendarDate(p.TRIGGER).ms))
+  }
+  t.sent=!!t.alarm&&new Date(t.alarm)<=new Date()
+  items.push(t);seen.add(calendarId)
+ }
+ for(const line of raw.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').replace(/\n[ \t]/g,'').split('\n')){
+  if(!line.trim())continue
+  const colon=line.indexOf(':')
+  if(colon<0)continue
+  const head=line.slice(0,colon),name=head.split(';')[0].toUpperCase(),value=line.slice(colon+1)
+  if(name==='BEGIN'){
+   const kind=value.trim().toUpperCase()
+   if(kind==='VCALENDAR')found=true
+   if(stack.at(-1)==='VCALENDAR'&&['VEVENT','VTODO'].includes(kind))entry=Object.create(null)
+   stack.push(kind)
+  }else if(name==='END'){
+   const kind=stack.pop()
+   if(kind!==value.trim().toUpperCase())throw Error()
+   if(entry&&stack.at(-1)==='VCALENDAR'){
+    try{add(entry)}catch{skipped++}
+    entry=null
+   }
+  }else if(entry&&(stack.length===2||stack.at(-1)==='VALARM'&&name==='TRIGGER')){
+   entry[name]??={value,zone:head.match(/;TZID="?([^";]+)/i)?.[1],end:/RELATED=END/i.test(head)}
+  }
+ }
+ if(!found||stack.length)throw Error()
+ return {items:items.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),skipped,duplicates,series}
+}
+
+let staging=[]
+function exportList(){
+ const scope=$('scope').value
+ return scope==='all'?tasks:scope==='filter'?matched:tasks.filter(t=>isoYear(parse(t.week))===year)
+}
+function updateScope(){
+ const n=exportList().length
+ $('exportCal').textContent='Скачать .ics · Задач — '+n
+ $('exportCal').disabled=!n
+}
+function clearPreview(){
+ staging=[];$('calList').replaceChildren();$('calList').hidden=true
+ $('calInfo').textContent='';$('applyCal').disabled=true
+}
+$('scope').onchange=updateScope
+$('calendar').onclick=()=>{
+ clearPreview()
+ $('scope').options[0].textContent='За '+year+' год'
+ $('scope').value=selected||filter!=='Все'||$('query').value?'filter':'year'
+ $('calGroup').replaceChildren(new Option('По категории или без группы',''),...groups.map(g=>new Option(g.name,g.id)),new Option('Без группы','none'))
+ $('calGroup').value=selected
+ updateScope();$('exchange').showModal()
+}
+$('exportCal').onclick=()=>{
+ const list=exportList()
+ if(list.length)download('weekworker-'+($('scope').value==='all'?'all':year)+'.ics',calendarFile(list),'text/calendar;charset=utf-8')
+}
 $('ics').onclick=()=>{
- const title=$('title').value.trim(),alarm=$('alarm').value
- if(!title||!alarm)return alert('Укажи название и время напоминания.')
- const utc=d=>d.toISOString().replace(/[-:]/g,'').split('.')[0]+'Z'
- const text=title.replace(/[\\,;]/g,c=>'\\'+c)
- const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Weekworker//Planner//RU','BEGIN:VEVENT','UID:'+uid()+'@weekworker','DTSTAMP:'+utc(new Date()),'DTSTART:'+utc(new Date(alarm)),'DURATION:PT15M','SUMMARY:'+text,'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:PT0S','DESCRIPTION:'+text,'END:VALARM','END:VEVENT','END:VCALENDAR','']
- download('weekworker.ics',lines.map(s=>s.match(/.{1,17}/gu)?.join('\r\n ')||'').join('\r\n'),'text/calendar')
+ const title=$('title').value.trim(),date=$('date').value,alarm=$('alarm').value
+ if(!title||!date)return alert('Укажи название и дату задачи.')
+ download('weekworker.ics',calendarFile([{...(editing||{id:uid()}),title,date,time:$('calTime').value,alarm,group:choice,status:$('status').value}]),'text/calendar;charset=utf-8')
+}
+$('importCal').onclick=()=>$('calFile').click()
+$('calFile').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return
+ e.target.value='';clearPreview()
+ if(file.size>10*1024*1024){$('calInfo').textContent='Выбери файл до 10 МБ.';return}
+ try{
+  const {items,skipped,duplicates,series}=parseCalendar(await file.text())
+  staging=items
+  $('calInfo').textContent='Новых задач — '+items.length+'. Дубликатов — '+duplicates+'. Пропущено — '+skipped+'.'+(series?' Серий с одной датой — '+series+'.':'')+(skipped?' Проверь даты, часовые пояса и отменённые события.':'')
+  let week=''
+  for(const t of items.slice(0,200)){
+   if(week!==t.week){
+    week=t.week
+    const w=parse(week),y=isoYear(w)
+    const n=1+Math.round((w-monday(new Date(y,0,4,12)))/604800000)
+    $('calList').append(el('strong','','W'+pad(n)+' · '+w.toLocaleDateString('ru')+' – '+shift(w,6).toLocaleDateString('ru')))
+   }
+   $('calList').append(el('p','',parse(t.date).toLocaleDateString('ru')+' '+t.time+' · '+t.title))
+  }
+  if(items.length>200)$('calList').append(el('p','','Показаны первые 200 задач. Импортируются все новые задачи.'))
+  $('calList').hidden=!items.length;$('applyCal').disabled=!items.length
+ }catch{clearPreview();$('calInfo').textContent='Не удалось прочитать календарь. Проверь формат файла .ics.'}
+}
+$('applyCal').onclick=()=>{
+ const group=$('calGroup').value,known=new Set(tasks.map(eventId))
+ const added=staging.filter(t=>!known.has(t.calendarId))
+ if(!added.length){clearPreview();$('calInfo').textContent='Все задачи уже есть на доске.';return}
+ if(group)for(const t of added)t.group=group==='none'?'':group
+ const next=tasks.concat(added)
+ try{if(locked)throw Error();localStorage.setItem(key,JSON.stringify(next))}
+ catch{$('calInfo').textContent='Недостаточно места или хранилище недоступно. Задачи не добавлены.';return}
+ tasks=next;clearPreview();$('exchange').close()
+ const focus=added.find(t=>t.week>=current())||added.at(-1)
+ jump(focus.week);updateScope()
+ const box=$('notice');box.hidden=false
+ box.replaceChildren(document.createTextNode('Добавлено задач — '+added.length+'. Год плана — '+year),button('','×',()=>box.hidden=true))
 }
 $('settings').onclick=settings
 $('openData').onclick=()=>{$('options').close();$('data').showModal()}
