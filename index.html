@@ -70,12 +70,35 @@ p{line-height:1.5;color:var(--muted)}
 #notice button{margin-left:10px;color:var(--ink)}
 @media(max-width:1050px){.grid{grid-template-columns:repeat(auto-fit,minmax(205px,1fr))}article{border-bottom:1px solid var(--line)}.tabs{margin:0}}
 @media(max-width:700px){header{flex-wrap:wrap;gap:6px;padding:10px 3vw}.search{order:5;width:100%}.search input{width:100%}.brand{font-size:18px}.main{padding:9px}.tools{gap:7px}h1{font-size:24px}.tabs{overflow:auto;width:100%}.tabs button{flex:auto;padding:7px;white-space:nowrap}article{min-height:110px}.grid{grid-template-columns:1fr}section{scroll-margin-top:120px}main{padding-top:18px}}
+#groups,.choices,.groupLine,.folds,.archive{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#groups{margin:-8px 0 22px}
+.chip,.badge{--tone:#737889;max-width:100%;overflow-wrap:anywhere;border-radius:20px;font-size:13px}
+.chip{padding:7px 12px}
+.chip:before,.badge:before{content:"";display:inline-block;border-radius:50%;width:9px;height:9px;flex:none;background:var(--tone);margin-right:2px}
+.chip[aria-pressed=true],.badge{background:color-mix(in srgb,var(--tone) 12%,white);color:var(--ink);border-color:var(--tone)}
+.chip[aria-pressed=true]{box-shadow:inset 0 0 0 .5px var(--tone)}
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 7px;margin:3px 0}
+#groups .plain{margin-left:auto;padding:7px}
+.groupLine input[type=text]{flex:1;width:120px}
+.groupLine input[type=color]{padding:3px;width:39px;height:38px;cursor:pointer}
+#groupRows{display:grid;gap:9px}
+.archive{background:white;border:1px solid var(--line);border-radius:12px;padding:6px 12px;margin-bottom:6px}
+.folds{flex:1;display:grid;grid-template-columns:repeat(5,1fr)}
+.fold{justify-content:flex-start;background:none;border:none;padding:7px;font-size:13px;font-weight:500;color:#50566a}
+.fold svg{width:15px;height:15px}
+.fold[aria-expanded=true] svg{transform:rotate(90deg)}
+.month{width:122px;color:var(--ink);font-weight:650;font-size:14px}
+.archive+.grid{margin:8px 0 18px}
+section:has(.archive:only-child){margin-bottom:6px}
+section:has(.archive:only-child)+section:has(.row){margin-top:22px}
+@media(max-width:950px){.folds{display:flex}.archive{align-items:flex-start}.month{width:110px}}
+@media(max-width:700px){.archive{display:block}.folds{display:grid;grid-template-columns:repeat(2,1fr)}.fold{padding:5px;font-size:12px}.chip{padding:6px 9px}#groups .plain{margin-left:0}.groupLine input{font-size:16px}}
 </style>
 <header>
 <div class="brand"><span class="logo"><i></i><i></i><i></i></span>Weekworker</div>
 <div class="search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg><input type="search" id="query" placeholder="Поиск по году" aria-label="Поиск по году"></div>
 <button class="icon" id="bell" aria-label="Напоминания" title="Напоминания"><svg viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0c0 5 2 5 2 7H3c0-2 2-2 2-7M10 20q2 3 4 0"/></svg></button>
-<button class="icon" id="settings" aria-label="Данные" title="Данные"><svg viewBox="0 0 24 24"><path d="M4 7h4m4 0h8M4 17h8m4 0h4"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg></button>
+<button class="icon" id="settings" aria-label="Настройка доски" title="Настройка доски"><svg viewBox="0 0 24 24"><path d="M4 7h4m4 0h8M4 17h8m4 0h4"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg></button>
 <button class="main" id="newTask">＋ Задача</button>
 </header>
 <main>
@@ -83,19 +106,29 @@ p{line-height:1.5;color:var(--muted)}
 <button id="prev" aria-label="Предыдущий год">←</button><button id="next" aria-label="Следующий год">→</button>
 <button id="today">Эта неделя</button>
 <div class="tabs" id="tabs"></div></div>
-<div id="board"></div>
+<div id="groups" role="group" aria-label="Фильтр по группе"></div><div id="board"></div>
 <footer>Weekworker · Данные хранятся в этом браузере<button class="plain" id="backup">Сохранить копию</button></footer>
 </main>
 <dialog id="editor"><form id="form">
 <h2 id="heading"></h2>
 <label>Задача<input id="title" required maxlength="500" placeholder="Что нужно сделать?"></label>
 <label>Любая дата нужной недели<input type="date" id="date" min="1900-01-01" max="9998-12-31" required></label>
-<label>Отметка<select id="status"><option value="">Обычная</option><option>Важная</option><option>На стопе</option></select></label>
+<div>Группа</div><div class="choices" id="choices"></div><label>Отметка<select id="status"><option value="">Обычная</option><option>Важная</option><option>На стопе</option></select></label>
 <label>Напомнить по местному времени<input type="datetime-local" id="alarm"></label>
 <button type="button" class="plain" id="ics">Скачать для календаря (.ics)</button>
 <div class="end"><button type="button" class="danger" id="remove">Удалить</button><button type="button" data-close>Отмена</button><button class="main">Сохранить</button></div>
 </form></dialog>
 <dialog id="alerts"><h2>Напоминания</h2><p>Пока вкладка открыта, Weekworker проверяет сроки. При следующем открытии покажет пропущенные. Для уведомлений при закрытой вкладке импортируй файл .ics из задачи в Календарь.</p><button id="enable"></button><div id="upcoming"></div><button data-close>Закрыть</button></dialog>
+<dialog id="options">
+<form id="groupForm">
+<h2>Настройка доски</h2>
+<p>Группы задач</p>
+<div id="groupRows"></div>
+<button type="button" id="addGroup">＋ Добавить группу</button>
+<div class="end"><button type="button" data-close>Отмена</button><button class="main">Сохранить</button></div>
+</form>
+<button id="openData">Данные и резервные копии</button>
+</dialog>
 <dialog id="data"><h2>Данные планировщика</h2><p>Задачи сохраняются только в этом браузере по текущему адресу. Перед очисткой данных или сменой устройства скачай копию за все годы.</p><button id="saveCopy">Скачать JSON</button><button id="restore">Восстановить из JSON</button><input type="file" accept=".json" hidden id="file"><button data-close>Закрыть</button></dialog>
 <div id="notice" role="status" hidden></div>
 <script>
@@ -121,7 +154,54 @@ function weeks(y){
  return result
 }
 const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('')
-const key='weekworker.v1'
+const key='weekworker.v1',groupKey='weekworker.groups.v1'
+const defaults=[{id:'frame',name:'Frame',color:'#7253e5'},{id:'solar',name:'Solar',color:'#ed8515'},{id:'family',name:'Family',color:'#119977'}]
+let groups=defaults,selected='',choice=''
+const expanded=new Set(),hiddenMatches=new Set()
+function validGroups(a){
+ return Array.isArray(a)&&new Set(a.map(g=>g.id)).size===a.length&&a.every(g=>typeof g.id==='string'&&g.id&&g.id!=='none'&&typeof g.name==='string'&&g.name.trim()&&g.name.length<=40&&/^#[0-9a-f]{6}$/i.test(g.color))
+}
+try{const a=JSON.parse(localStorage.getItem(groupKey));if(validGroups(a))groups=a}catch{}
+function saveGroups(a){
+ try{localStorage.setItem(groupKey,JSON.stringify(a));groups=a;return true}
+ catch{alert('Не удалось сохранить настройки доски.');return false}
+}
+function chips(target,value,onSelect){
+ const items=[...groups,{id:'none',name:'Без группы'}]
+ if(target==='groups')items.unshift({id:'',name:'Все группы',color:'#5943dc'})
+ $(target).replaceChildren(...items.map(g=>{
+  const b=button('chip',g.name,()=>onSelect(g.id))
+  b.type='button';b.setAttribute('aria-pressed',g.id===value)
+  if(g.color)b.style.setProperty('--tone',g.color)
+  return b
+ }))
+}
+function choose(id){choice=id;chips('choices',choice,choose)}
+function groupRow(g){
+ const line=el('div','groupLine',''),color=document.createElement('input'),name=document.createElement('input')
+ color.type='color';color.value=g.color;color.setAttribute('aria-label','Цвет группы')
+ name.type='text';name.value=g.name;name.placeholder='Название группы';name.maxLength=40;name.required=true
+ name.setAttribute('aria-label','Название группы')
+ line.dataset.id=g.id;line.append(color,name);$('groupRows').append(line)
+ return name
+}
+function settings(){
+ $('groupRows').replaceChildren();groups.forEach(groupRow);$('options').showModal()
+}
+$('addGroup').onclick=()=>groupRow({id:uid(),name:'',color:'#3478df'}).focus()
+$('groupForm').onsubmit=e=>{
+ e.preventDefault()
+ const a=Array.from($('groupRows').children,line=>({id:line.dataset.id,name:line.children[1].value.trim(),color:line.children[0].value}))
+ const names=new Set(a.map(g=>g.name.toLowerCase()))
+ if(!validGroups(a)||names.size!==a.length||names.has('без группы')||names.has('все группы'))return alert('Укажи разные названия групп. Названия фильтров уже заняты.')
+ if(saveGroups(a)){$('options').close();render()}
+}
+function fold(label,open,action){
+ const b=button('fold',label,action)
+ b.setAttribute('aria-expanded',open)
+ b.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 4l6 6-6 6"/></svg>')
+ return b
+}
 let tasks=[],year=isoYear(new Date()),filter='Все',editing=null,locked=false
 try{tasks=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(tasks))throw Error()}catch{tasks=[];locked=true;alert('Не удалось открыть хранилище. Изменения не сохранятся.')}
 function save(){
@@ -140,6 +220,8 @@ function taskRow(t){
  box.onchange=()=>{t.done=box.checked;save()}
  const b=button('task'+(t.done?' done':''),'',()=>edit(t.week,t))
  if(t.status)b.append(el('strong',t.status==='Важная'?'star':'paused',t.status==='Важная'?'★ ':'Ⅱ На стопе · '))
+ const g=groups.find(g=>g.id===t.group)
+ if(g){const badge=el('div','badge',g.name);badge.style.setProperty('--tone',g.color);b.append(badge,document.createElement('br'))}
  b.append(el('span','',t.title))
  if(t.alarm&&!t.done)b.append(el('small',new Date(t.alarm)<=new Date()?'late':'','◷ '+stamp(t)))
  row.draggable=true;row.ondragstart=e=>e.dataTransfer.setData('text/weekworker',t.id)
@@ -147,19 +229,38 @@ function taskRow(t){
 }
 function render(){
  $('year').textContent=year
- $('tabs').replaceChildren(...['Все','В работе','Важные','На стопе','Готово'].map(f=>button(filter===f?'on':'',f,()=>{filter=f;render()})))
+ chips('groups',selected,id=>{selected=id;hiddenMatches.clear();render()})
+ $('groups').append(button('plain','Настройка доски',settings))
+ $('tabs').replaceChildren(...['Все','В работе','Важные','На стопе','Готово'].map(f=>button(filter===f?'on':'',f,()=>{filter=f;hiddenMatches.clear();render()})))
  const board=$('board'),q=$('query').value.trim().toLowerCase()
  board.replaceChildren()
  weeks(year).forEach((list,i)=>{
   const section=el('section','',''),head=el('div','row',''),grid=el('div','grid','')
-  grid.style.setProperty("--cols",list.length)
+  const past=list.filter(w=>w.key<current()),archive=el('div','archive',''),folds=el('div','folds','')
+  const filtering=!!(q||selected||filter!=='Все')
+  function toggle(rows,open){
+   for(const w of rows){
+    if(open){expanded.delete(w.key);hiddenMatches.add(w.key)}
+    else{expanded.add(w.key);hiddenMatches.delete(w.key)}
+   }
+   render()
+  }
+  let openCount=0
   let total=0,done=0,hits=0
   for(const w of list){
-   const all=tasks.filter(t=>t.week===w.key),count=all.filter(t=>t.done).length
+   const all=tasks.filter(t=>t.week===w.key&&(!selected||(t.group||'none')===selected)),count=all.filter(t=>t.done).length
    total+=all.length;done+=count
    const visible=all.filter(t=>t.title.toLowerCase().includes(q)&&
     (filter==='Все'||(filter==='Готово'?t.done:!t.done&&(filter==='В работе'?!t.status.includes('стопе'):t.status===(filter==='Важные'?'Важная':filter)))))
    hits+=visible.length
+   if(w.key<current()){
+    const open=expanded.has(w.key)||(filtering&&visible.length>0&&!hiddenMatches.has(w.key))
+    const b=fold(w.range,open,()=>toggle([w],open))
+    b.title=(open?'Свернуть ':'Развернуть ')+w.num
+    folds.append(b)
+    if(!open)continue
+    openCount++
+   }
    const a=el('article',w.key===current()?'active':'' ,'')
    a.id=w.key
    const h=el('div','weekhead','')
@@ -174,21 +275,32 @@ function render(){
    }
    grid.append(a)
   }
-  if(!hits&&(q||filter!=='Все'))return
+  if(!hits&&filtering)return
+  if(past.length){
+   const open=openCount===past.length
+   const m=fold(months[i],open,()=>toggle(past,open))
+   m.classList.add('month');m.title=open?'Свернуть прошедшие недели':'Развернуть прошедшие недели'
+   archive.append(m,folds)
+  }
+  grid.style.setProperty('--cols',Math.max(1,grid.children.length))
   const bar=document.createElement('progress');bar.max=total||1;bar.value=done
   head.append(el('h2','',months[i]),bar,el('small','',total?done+' из '+total+' · '+Math.round(done/total*100)+'%':'Нет задач'))
-  section.append(head,grid);board.append(section)
+  if(past.length<list.length)section.append(head)
+  if(past.length)section.append(archive)
+  if(grid.children.length)section.append(grid)
+  board.append(section)
  })
  if(!board.children.length)board.append(el('p','','Задач по этому запросу нет.'),button('plain','Сбросить фильтры',reset))
 }
-function reset(){filter='Все';$('query').value='';render()}
-function jump(k){year=isoYear(parse(k));reset();$(k)?.scrollIntoView({block:'center'})}
+function reset(){selected='';hiddenMatches.clear();filter='Все';$('query').value='';render()}
+function jump(k){if(k<current())expanded.add(k);year=isoYear(parse(k));reset();$(k)?.scrollIntoView({block:'center'})}
 $('today').onclick=()=>jump(current())
-$('query').oninput=render
+$('query').oninput=()=>{hiddenMatches.clear();render()}
 for(const [id,n] of [['prev',-1],['next',1]])$(id).onclick=()=>{year=Math.max(1900,Math.min(9998,year+n));reset();scrollTo(0,0)}
 $('newTask').onclick=()=>edit(year===isoYear(new Date())?current():weeks(year)[0][0].key)
 function edit(k,t){
  editing=t
+ choose((t?t.group:selected)||'none')
  $('heading').textContent=t?'Изменить задачу':'Новая задача'
  $('title').value=t?.title||'';$('date').value=k;$('alarm').value=t?.alarm||'';$('status').value=t?.status||''
  $('remove').style.display=t?'':'none'
@@ -200,11 +312,17 @@ $('form').onsubmit=e=>{
  const title=$('title').value.trim(),week=day(monday(parse($('date').value))),alarm=$('alarm').value
  if(!title)return $('title').focus()
  const t=editing||{id:uid(),done:false}
- const move=t.week!==week||filter!=='Все'||$('query').value
+ const move=t.week!==week
  if(!editing)tasks.push(t)
  if(alarm!==t.alarm)t.sent=false
- Object.assign(t,{week,title,alarm,status:$('status').value})
- $('editor').close();save();if(move)jump(week);check()
+ Object.assign(t,{week,title,alarm,group:choice==='none'?'':choice,status:$('status').value})
+ $('editor').close();save();if(move){
+  if(selected!==choice)selected=''
+  year=isoYear(parse(week));filter='Все';$('query').value=''
+  if(week<current())expanded.add(week)
+  render();$(week)?.scrollIntoView({block:'center'})
+ }
+ check()
 }
 $('remove').onclick=()=>{if(confirm('Удалить задачу?')){tasks=tasks.filter(t=>t!==editing);$('editor').close();save()}}
 function download(name,body,type){
@@ -220,16 +338,19 @@ $('ics').onclick=()=>{
  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Weekworker//Planner//RU','BEGIN:VEVENT','UID:'+uid()+'@weekworker','DTSTAMP:'+utc(new Date()),'DTSTART:'+utc(new Date(alarm)),'DURATION:PT15M','SUMMARY:'+text,'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:PT0S','DESCRIPTION:'+text,'END:VALARM','END:VEVENT','END:VCALENDAR','']
  download('weekworker.ics',lines.map(s=>s.match(/.{1,17}/gu)?.join('\r\n ')||'').join('\r\n'),'text/calendar')
 }
-$('settings').onclick=()=>$('data').showModal()
-$('backup').onclick=$('saveCopy').onclick=()=>download('weekworker-'+day(new Date())+'.json',JSON.stringify(tasks,null,2),'application/json')
+$('settings').onclick=settings
+$('openData').onclick=()=>{$('options').close();$('data').showModal()}
+$('backup').onclick=$('saveCopy').onclick=()=>download('weekworker-'+day(new Date())+'.json',JSON.stringify({groups,tasks},null,2),'application/json')
 $('restore').onclick=()=>$('file').click()
 $('file').onchange=async e=>{
  const file=e.target.files[0];if(!file)return
  e.target.value=''
  try{
-  const a=JSON.parse(await file.text())
+  const copy=JSON.parse(await file.text()),legacy=Array.isArray(copy)
+  const a=legacy?copy:copy.tasks
+  if(!legacy&&!validGroups(copy.groups))throw Error()
   if(!Array.isArray(a)||new Set(a.map(t=>t.id)).size!==a.length||!a.every(t=>typeof t.id==='string'&&typeof t.title==='string'&&t.title.trim()&&typeof t.done==='boolean'&&['','Важная','На стопе'].includes(t.status)&&/^\d{4}-\d\d-\d\d$/.test(t.week)&&day(monday(parse(t.week)))===t.week&&typeof t.alarm==='string'&&(!t.alarm||Number.isFinite(Date.parse(t.alarm)))))throw Error()
-  if(confirm('Заменить все текущие задачи данными из копии? Задач в копии — '+a.length)){tasks=a;save();$('data').close();reset();check()}
+  if(confirm('Заменить текущие задачи и настройки групп данными из копии? Задач в копии — '+a.length)){if(!legacy&&!saveGroups(copy.groups))return;tasks=a;save();$('data').close();reset();check()}
  }catch{alert('Не удалось прочитать копию Weekworker.')}
 }
 const allowed=()=>window.Notification&&Notification.permission==='granted'
@@ -256,7 +377,8 @@ function check(){
  try{if(allowed())new Notification('Weekworker',{body:msg})}catch{}
  due.forEach(t=>t.sent=true);save()
 }
-window.addEventListener('storage',e=>{if(e.key===key){tasks=JSON.parse(e.newValue||'[]');render()}})
-jump(current());check();setInterval(check,15000)
+window.addEventListener('storage',e=>{if(e.key===groupKey){groups=JSON.parse(e.newValue)||defaults;render()}if(e.key===key){tasks=JSON.parse(e.newValue||'[]');render()}})
+let todayKey=current()
+jump(todayKey);check();setInterval(()=>{if(todayKey!==current()){todayKey=current();render()}check()},15000)
 </script>
 </html>
