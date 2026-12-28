@@ -37,7 +37,7 @@ small,.sub,footer{font-size:12px;color:var(--muted)}
 progress{appearance:none;height:5px;width:86px;border:none;background:#e4e6ef;border-radius:4px;overflow:hidden}
 progress::-webkit-progress-bar{background:#e4e6ef}
 progress::-webkit-progress-value{background:var(--accent)}
-.grid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));background:white;border:1px solid var(--line);border-radius:15px;overflow:hidden;box-shadow:0 2px 4px #26245503}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:white;border:1px solid var(--line);border-radius:15px;overflow:hidden;box-shadow:0 2px 4px #26245503}
 article{min-height:190px;padding:16px 14px;position:relative}
 article+article{border-left:1px solid var(--line)}
 .active,.over{background:#f4f2ff;box-shadow:inset 0 3px var(--accent)}
@@ -74,9 +74,9 @@ label input,label select,label textarea{font-size:16px;width:100%}
 p{line-height:1.5;color:var(--muted)}
 #notice{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#26243a;color:white;padding:15px 20px;border-radius:14px;max-width:95vw;z-index:5;overflow-wrap:anywhere}
 #notice button{margin-left:10px;color:var(--ink)}
-@media(max-width:1050px){.grid{grid-template-columns:repeat(auto-fit,minmax(205px,1fr))}article{border-bottom:1px solid var(--line)}.tabs{margin:0}}
+@media(max-width:1050px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}article{border-bottom:1px solid var(--line)}.tabs{margin:0}}
 @media(max-width:700px){header{flex-wrap:wrap;gap:6px;padding:10px 3vw}.search{order:5;width:100%}.search input{width:100%}.brand{font-size:18px}.main{padding:9px}.tools{gap:7px}h1{font-size:24px}.tabs{overflow:auto;width:100%}.tabs button{flex:auto;padding:7px;white-space:nowrap}article{min-height:110px}.grid{grid-template-columns:1fr}section{scroll-margin-top:120px}main{padding-top:18px}}
-#groups,.choices,.groupLine,.folds,.archive{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#groups,.choices,.groupLine{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 #groups{margin:-8px 0 22px}
 .chip,.badge{--tone:#737889;max-width:100%;overflow-wrap:anywhere;border-radius:20px;font-size:13px}
 .chip{padding:7px 12px}
@@ -88,17 +88,22 @@ p{line-height:1.5;color:var(--muted)}
 .groupLine input[type=text]{flex:1;width:120px}
 .groupLine input[type=color]{padding:3px;width:39px;height:38px;cursor:pointer}
 #groupRows{display:grid;gap:9px}
-.archive{background:white;border:1px solid var(--line);border-radius:12px;padding:6px 12px;margin-bottom:6px}
-.folds{flex:1;display:grid;grid-template-columns:repeat(5,1fr)}
-.fold{justify-content:flex-start;background:none;border:none;padding:7px;font-size:13px;font-weight:500;color:#50566a}
-.fold svg{width:15px;height:15px}
-.fold[aria-expanded=true] svg{transform:rotate(90deg)}
-.month{width:122px;color:var(--ink);font-weight:650;font-size:14px}
-.archive+.grid{margin:8px 0 18px}
-section:has(.archive:only-child){margin-bottom:6px}
-section:has(.archive:only-child)+section:has(.row){margin-top:22px}
-@media(max-width:950px){.folds{display:flex}.archive{align-items:flex-start}.month{width:110px}}
-@media(max-width:700px){.archive{display:block}.folds{display:grid;grid-template-columns:repeat(2,1fr)}.fold{padding:5px;font-size:12px}.chip{padding:6px 9px}#groups .plain{margin-left:0}.groupLine input{font-size:16px}}
+@media(min-width:1051px){
+ .grid.short{width:calc(80% + .4px);grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+#periods{color:var(--accent);font-size:13px}
+#periods[hidden]{display:none}
+.fold{background:none;border:none;padding:0;color:inherit;justify-content:flex-start}
+.fold svg,#periods svg{width:15px;height:15px}
+[aria-expanded=true] svg{transform:rotate(90deg)}
+.fold.weekhead{width:100%;text-align:left}
+.fold.weekhead svg{margin-left:auto}
+.fold.weekhead small{margin-left:0}
+.closed{min-height:0;background:#fafbfe}
+.closed .weekhead{margin:0;color:var(--muted)}
+.month{font-weight:inherit;font-size:inherit;letter-spacing:inherit}
+article{min-width:0;scroll-margin-top:100px}
+@media(max-width:700px){.chip{padding:6px 9px}#groups .plain{margin-left:0}.groupLine input{font-size:16px}}
 #calList{max-height:30vh;overflow:auto}
 #calList p{padding:6px 0;border-bottom:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
 #calInfo:empty{display:none}
@@ -125,6 +130,7 @@ button:disabled{opacity:.5;cursor:default}
 <div class="tools"><h1>План на <span id="year"></span></h1>
 <button id="prev" aria-label="Предыдущий год">←</button><button id="next" aria-label="Следующий год">→</button>
 <button id="today">Эта неделя</button>
+<button id="periods" aria-controls="board" hidden><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 4l6 6-6 6"/></svg><span id="periodLabel"></span></button>
 
 <div class="tabs" id="tabs"></div></div>
 <div id="groups" role="group" aria-label="Фильтр по группе"></div><div id="board"></div>
@@ -207,7 +213,17 @@ const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toStrin
 const key='weekworker.v1',groupKey='weekworker.groups.v1'
 const defaults=[{id:'frame',name:'Frame',color:'#7253e5'},{id:'solar',name:'Solar',color:'#ed8515'},{id:'family',name:'Family',color:'#119977'}]
 let groups=defaults,selected='',choice=''
-const expanded=new Set(),hiddenMatches=new Set()
+const collapsed=new Set()
+let showPast=false
+function revealWeek(k){
+ collapsed.delete(k)
+ if(day(shift(parse(k),3)).slice(0,7)<day(shift(parse(current()),3)).slice(0,7))showPast=true
+}
+$('periods').onclick=()=>{
+ showPast=!showPast
+ if(showPast)collapsed.clear()
+ render()
+}
 function validGroups(a){
  return Array.isArray(a)&&new Set(a.map(g=>g.id)).size===a.length&&a.every(g=>typeof g.id==='string'&&g.id&&g.id!=='none'&&typeof g.name==='string'&&g.name.trim()&&g.name.length<=40&&/^#[0-9a-f]{6}$/i.test(g.color))
 }
@@ -282,7 +298,7 @@ function weekDrop(target,week){
   const offset=Number.isFinite(date.getTime())?(date.getDay()+6)%7:0
   task.date=day(shift(parse(week),offset))
   task.week=week
-  if(week<current()){expanded.add(week);hiddenMatches.delete(week)}
+  if(week<current())revealWeek(week)
   save()
   $(week)?.scrollIntoView({block:'nearest'})
  }
@@ -342,23 +358,27 @@ function render(){
   }
  }
  $('year').textContent=year
- chips('groups',selected,id=>{selected=id;hiddenMatches.clear();render()})
+ chips('groups',selected,id=>{selected=id;collapsed.clear();render()})
  $('groups').append(button('plain','Настройка доски',settings))
- $('tabs').replaceChildren(...['Все','В работе','Важные','На стопе','Готово'].map(f=>button(filter===f?'on':'',f,()=>{filter=f;hiddenMatches.clear();render()})))
+ $('tabs').replaceChildren(...['Все','В работе','Важные','На стопе','Готово'].map(f=>button(filter===f?'on':'',f,()=>{filter=f;collapsed.clear();render()})))
  const board=$('board'),q=$('query').value.trim().toLowerCase()
  board.replaceChildren()
- weeks(year).forEach((list,i)=>{
+ const rows=weeks(year),now=current()
+ const currentRow=rows.findIndex(list=>list.some(w=>w.key===now))
+ const filtering=!!(q||selected||filter!=='Все')
+ $('periods').hidden=currentRow<=0||filtering
+ $('periods').setAttribute('aria-expanded',String(showPast))
+ $('periodLabel').textContent=showPast?'Скрыть предыдущие периоды':'Открыть предыдущие периоды'
+ rows.forEach((list,i)=>{
+  const previous=i<currentRow
+  const hidden=previous&&!showPast&&!filtering
   const section=el('section','',''),head=el('div','row',''),grid=el('div','grid','')
-  const past=list.filter(w=>w.key<current()),archive=el('div','archive',''),folds=el('div','folds','')
-  const filtering=!!(q||selected||filter!=='Все')
+  const past=list.filter(w=>w.key<now)
+  if(list.length===4)grid.classList.add('short')
   function toggle(rows,open){
-   for(const w of rows){
-    if(open){expanded.delete(w.key);hiddenMatches.add(w.key)}
-    else{expanded.add(w.key);hiddenMatches.delete(w.key)}
-   }
+   for(const w of rows)open?collapsed.add(w.key):collapsed.delete(w.key)
    render()
   }
-  let openCount=0
   let total=0,done=0,hits=0
   for(const w of list){
    const all=tasks.filter(t=>t.week===w.key&&(!selected||(t.group||'none')===selected)),count=all.filter(t=>t.done).length
@@ -368,45 +388,42 @@ function render(){
    const visible=all.filter(t=>matches(t)&&
     (filter==='Все'||(filter==='Готово'?t.done:!t.done&&(filter==='В работе'?!t.status.includes('стопе'):t.status===(filter==='Важные'?'Важная':filter)))))
    hits+=visible.length+archived.length;matched.push(...visible)
-   if(w.key<current()){
-    const open=expanded.has(w.key)||(filtering&&(visible.length+archived.length)>0&&!hiddenMatches.has(w.key))
-    const b=fold(w.range,open,()=>toggle([w],open))
-    b.title=(open?'Свернуть ':'Развернуть ')+w.num
-    weekDrop(b,w.key)
-    folds.append(b)
-    if(!open)continue
-    openCount++
-   }
-   const a=el('article',w.key===current()?'active':'' ,'')
+   if(hidden)continue
+   const isPast=w.key<now,open=!isPast||!collapsed.has(w.key)
+   const a=el('article',w.key===now?'active':open?'':'closed','')
    a.id=w.key
-   const h=el('div','weekhead','')
+   const h=isPast?button('fold weekhead','',()=>toggle([w],open)):el('div','weekhead','')
    h.append(el('b','',w.num),el('span','',w.range),el('small','',all.length?count+'/'+all.length:''))
-   a.append(h,...visible.map(t=>taskRow(t)),...archived.map(t=>taskRow(t,true)),button('add','＋ Добавить задачу',()=>edit(w.key)))
+   if(isPast){
+    h.setAttribute('aria-expanded',open)
+    h.title=(open?'Свернуть ':'Развернуть ')+w.num
+    h.insertAdjacentHTML('beforeend','<svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 4l6 6-6 6"/></svg>')
+   }
+   a.append(h)
+   if(open)a.append(...visible.map(t=>taskRow(t)),...archived.map(t=>taskRow(t,true)),button('add','＋ Добавить задачу',()=>edit(w.key)))
    weekDrop(a,w.key)
    grid.append(a)
   }
-  if(!hits&&filtering)return
-  if(past.length){
-   const open=openCount===past.length
+  if(hidden||(!hits&&filtering))return
+  const heading=el('h2','','')
+  if(past.length===list.length){
+   const open=past.every(w=>!collapsed.has(w.key))
    const m=fold(months[i],open,()=>toggle(past,open))
-   m.classList.add('month');m.title=open?'Свернуть прошедшие недели':'Развернуть прошедшие недели'
-   archive.append(m,folds)
-  }
-  grid.style.setProperty('--cols',Math.max(1,grid.children.length))
+   m.classList.add('month')
+   heading.append(m)
+  }else heading.textContent=months[i]
   const bar=document.createElement('progress');bar.max=total||1;bar.value=done
-  head.append(el('h2','',months[i]),bar,el('small','',total?done+' из '+total+' · '+Math.round(done/total*100)+'%':'Нет задач'))
-  if(past.length<list.length)section.append(head)
-  if(past.length)section.append(archive)
-  if(grid.children.length)section.append(grid)
+  head.append(heading,bar,el('small','',total?done+' из '+total+' · '+Math.round(done/total*100)+'%':'Нет задач'))
+  section.append(head,grid)
   board.append(section)
  })
  if(!board.children.length)board.append(el('p','','Задач по этому запросу нет.'),button('plain','Сбросить фильтры',reset))
 }
-function reset(){selected='';hiddenMatches.clear();filter='Все';$('query').value='';render()}
-function jump(k){if(k<current())expanded.add(k);year=isoYear(parse(k));reset();$(k)?.scrollIntoView({block:'center'})}
+function reset(){selected='';collapsed.clear();filter='Все';$('query').value='';render()}
+function jump(k){showPast=false;if(k<current())revealWeek(k);year=isoYear(parse(k));reset();if(k!==current()||matchMedia('(max-width:1050px)').matches)$(k)?.scrollIntoView({block:'start'});else window.scrollTo(0,0)}
 $('today').onclick=()=>jump(current())
-$('query').oninput=()=>{hiddenMatches.clear();render()}
-for(const [id,n] of [['prev',-1],['next',1]])$(id).onclick=()=>{year=Math.max(1900,Math.min(9998,year+n));reset();scrollTo(0,0)}
+$('query').oninput=()=>{collapsed.clear();render()}
+for(const [id,n] of [['prev',-1],['next',1]])$(id).onclick=()=>{year=Math.max(1900,Math.min(9998,year+n));showPast=false;reset();scrollTo(0,0)}
 $('newTask').onclick=()=>edit()
 const peopleKey='weekworker.people.v1'
 const cleanName=s=>typeof s==='string'?s.trim().replace(/\s+/g,' ').normalize('NFC').slice(0,60):''
@@ -484,7 +501,7 @@ $('form').onsubmit=e=>{
  $('editor').close();save();if(move){
   if(selected!==choice)selected=''
   year=isoYear(parse(week));filter='Все';$('query').value=''
-  if(week<current())expanded.add(week)
+  if(week<current())revealWeek(week)
   render();$(week)?.scrollIntoView({block:'center'})
  }
  check()
@@ -755,7 +772,8 @@ if(location.hash==='#calendar-sync'){
  window.addEventListener('storage',reviewCalendar)
 }else{
  rollover()
- jump(todayKey)
+ reset()
+ if(window.matchMedia?.('(max-width:1050px)').matches)$(todayKey)?.scrollIntoView({block:'start'})
  function tick(){
   if(todayKey!==current()){
    todayKey=current()
