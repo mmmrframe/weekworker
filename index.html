@@ -102,6 +102,12 @@ button:disabled{opacity:.5;cursor:default}
 #exchange{width:min(490px,94vw)}
 @media(max-width:700px){#calendar span{display:none}#calendar{padding:9px}}
 @media(max-width:410px){header .brand{font-size:15px;gap:4px}header .icon,header #calendar,header .main{padding:6px}}
+#form{gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.personLine{display:flex;gap:7px;margin-top:6px}
+.personLine select,#personName{flex:1;width:100%;font-size:16px}
+#addPerson{font-size:20px;padding:0 12px;color:var(--accent);background:var(--soft)}
+#personEntry input{margin:8px 0 4px}
+.task .person{color:#504387;font-weight:500;margin-top:3px}
 </style>
 <header>
 <div class="brand"><span class="logo"><i></i><i></i><i></i></span>Weekworker</div>
@@ -137,6 +143,17 @@ button:disabled{opacity:.5;cursor:default}
 <dialog id="editor"><form id="form">
 <h2 id="heading"></h2>
 <label>Задача<input id="title" required maxlength="500" placeholder="Что нужно сделать?"></label>
+<div class="personField">
+<label for="assignee">Исполнитель</label>
+<div class="personLine">
+<select id="assignee"></select>
+<button type="button" id="addPerson" aria-label="Добавить исполнителя" title="Добавить исполнителя">＋</button>
+</div>
+<div id="personEntry" hidden>
+<input id="personName" aria-label="Имя нового исполнителя" placeholder="Имя нового исполнителя" maxlength="60" autocomplete="off">
+<small>Имя появится в списке после сохранения задачи.</small>
+</div>
+</div>
 <label>Дата задачи в календаре<input type="date" id="date" min="1900-01-01" max="9998-12-31" required></label>
 <button type="button" class="plain" id="useWeek" style="display:none"></button>
 <div>Группа</div><div class="choices" id="choices"></div><label>Отметка<select id="status"><option value="">Обычная</option><option>Важная</option><option>На стопе</option></select></label>
@@ -272,6 +289,7 @@ function taskRow(t){
  const g=groups.find(g=>g.id===t.group)
  if(g){const badge=el('div','badge',g.name);badge.style.setProperty('--tone',g.color);b.append(badge,document.createElement('br'))}
  b.append(el('span','',t.title))
+ if(cleanName(t.assignee))b.append(el('small','person','Исполнитель · '+cleanName(t.assignee)))
  const when=parse(t.date||t.week).toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'short'})
  b.append(el('small','taskDate','Задача · '+when+(t.time?' · '+t.time:'')))
  if(t.alarm&&!t.done)b.append(el('small',new Date(t.alarm)<=new Date()?'late':'','Напомнить · '+stamp(t)))
@@ -346,7 +364,44 @@ $('today').onclick=()=>jump(current())
 $('query').oninput=()=>{hiddenMatches.clear();render()}
 for(const [id,n] of [['prev',-1],['next',1]])$(id).onclick=()=>{year=Math.max(1900,Math.min(9998,year+n));reset();scrollTo(0,0)}
 $('newTask').onclick=()=>edit()
+const peopleKey='weekworker.people.v1'
+const cleanName=s=>typeof s==='string'?s.trim().replace(/\s+/g,' ').normalize('NFC').slice(0,60):''
+function peopleList(extra=[]){
+ const names=new Map()
+ let stored=[]
+ try{stored=JSON.parse(localStorage.getItem(peopleKey)||'[]')}catch{}
+ for(const raw of ['Вадим','Артем','Альберт',...(Array.isArray(stored)?stored:[]),...tasks.map(t=>t.assignee),...extra]){
+  const name=cleanName(raw),id=name.toLowerCase()
+  if(name&&!names.has(id))names.set(id,name)
+ }
+ return [...names.values()]
+}
+function rememberPeople(extra){
+ const names=peopleList(extra)
+ try{localStorage.setItem(peopleKey,JSON.stringify(names))}catch{}
+ return names
+}
+function personMode(){
+ const adding=$('assignee').value==='+'
+ $('personEntry').hidden=!adding
+ $('personName').required=adding
+ $('personName').disabled=!adding
+ if(adding)$('personName').focus()
+}
+$('assignee').onchange=personMode
+$('addPerson').onclick=()=>{$('assignee').value='+';personMode()}
+function showPeople(t){
+ const select=$('assignee')
+ function option(value,name){const o=el('option','',name);o.value=value;return o}
+ const names=peopleList()
+ select.replaceChildren(option('','Не назначен'),...names.map(n=>option('='+n,n)),option('+','＋ Добавить исполнителя'))
+ const currentName=names.find(n=>n.toLowerCase()===cleanName(t?.assignee).toLowerCase())
+ select.value=currentName?'='+currentName:''
+ $('personName').value=''
+ personMode()
+}
 function edit(k,t){
+ showPeople(t)
  editing=t
  choose((t?t.group:selected)||'none')
  $('heading').textContent=t?'Изменить задачу':'Новая задача'
@@ -368,11 +423,15 @@ $('form').onsubmit=e=>{
  e.preventDefault()
  const title=$('title').value.trim(),week=day(monday(parse($('date').value))),alarm=$('alarm').value
  if(!title)return $('title').focus()
+ const adding=$('assignee').value==='+'
+ const rawName=cleanName(adding?$('personName').value:$('assignee').value.slice(1))
+ if(adding&&!rawName)return $('personName').focus()
+ const assignee=rawName?rememberPeople([rawName]).find(n=>n.toLowerCase()===rawName.toLowerCase()):''
  const t=editing||{id:uid(),done:false}
  const move=t.week!==week
  if(!editing)tasks.push(t)
  if(alarm!==t.alarm)t.sent=false
- Object.assign(t,{week,time:$('calTime').value,date:$('date').value,title,alarm,group:choice==='none'?'':choice,status:$('status').value})
+ Object.assign(t,{assignee,week,time:$('calTime').value,date:$('date').value,title,alarm,group:choice==='none'?'':choice,status:$('status').value})
  $('editor').close();save();if(move){
   if(selected!==choice)selected=''
   year=isoYear(parse(week));filter='Все';$('query').value=''
@@ -571,7 +630,7 @@ $('applyCal').onclick=()=>{
 }
 $('settings').onclick=settings
 $('openData').onclick=()=>{$('options').close();$('data').showModal()}
-$('backup').onclick=$('saveCopy').onclick=()=>download('weekworker-'+day(new Date())+'.json',JSON.stringify({groups,tasks},null,2),'application/json')
+$('backup').onclick=$('saveCopy').onclick=()=>download('weekworker-'+day(new Date())+'.json',JSON.stringify({groups,tasks,people:peopleList()},null,2),'application/json')
 $('restore').onclick=()=>$('file').click()
 $('file').onchange=async e=>{
  const file=e.target.files[0];if(!file)return
@@ -581,7 +640,7 @@ $('file').onchange=async e=>{
   const a=legacy?copy:copy.tasks
   if(!legacy&&!validGroups(copy.groups))throw Error()
   if(!Array.isArray(a)||new Set(a.map(t=>t.id)).size!==a.length||!a.every(t=>typeof t.id==='string'&&typeof t.title==='string'&&t.title.trim()&&typeof t.done==='boolean'&&['','Важная','На стопе'].includes(t.status)&&/^\d{4}-\d\d-\d\d$/.test(t.week)&&day(monday(parse(t.week)))===t.week&&typeof t.alarm==='string'&&(!t.alarm||Number.isFinite(Date.parse(t.alarm)))))throw Error()
-  if(confirm('Заменить текущие задачи и настройки групп данными из копии? Задач в копии — '+a.length)){if(!legacy&&!saveGroups(copy.groups))return;tasks=a;save();$('data').close();reset();check()}
+  if(confirm('Заменить текущие задачи и настройки групп данными из копии? Задач в копии — '+a.length)){if(!legacy&&!saveGroups(copy.groups))return;tasks=a;rememberPeople(Array.isArray(copy.people)?copy.people:[]);save();$('data').close();reset();check()}
  }catch{alert('Не удалось прочитать копию Weekworker.')}
 }
 const allowed=()=>window.Notification&&Notification.permission==='granted'
