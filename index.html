@@ -54,6 +54,8 @@ article+article{border-left:1px solid var(--line)}
 .task{display:block;font-weight:400;line-height:1.45;width:100%;overflow-wrap:anywhere}
 .done span{text-decoration:line-through;color:var(--muted)}
 .task small{display:block;color:var(--accent)}
+.task .taskDate{color:var(--muted);margin-top:2px}
+.fold.over{background:var(--soft);color:var(--accent)}
 .task .late,.danger{color:#b2344e}
 .star{color:#ae6800}
 .paused{color:#a54125}
@@ -238,6 +240,29 @@ function el(tag,cls,str){
 }
 function button(cls,str,action){const b=el('button',cls,str);b.onclick=action;return b}
 function stamp(t){return new Date(t.alarm).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}
+function weekDrop(target,week){
+ target.ondragover=e=>{
+  if(!e.dataTransfer.types.includes('text/weekworker'))return
+  e.preventDefault()
+  e.dataTransfer.dropEffect='move'
+  target.classList.add('over')
+ }
+ target.ondragleave=()=>target.classList.remove('over')
+ target.ondrop=e=>{
+  e.preventDefault()
+  target.classList.remove('over')
+  const id=e.dataTransfer.getData('text/weekworker')
+  const task=tasks.find(t=>t.id===id)
+  if(!task||task.week===week)return
+  const date=parse(task.date||task.week)
+  const offset=Number.isFinite(date.getTime())?(date.getDay()+6)%7:0
+  task.date=day(shift(parse(week),offset))
+  task.week=week
+  if(week<current()){expanded.add(week);hiddenMatches.delete(week)}
+  save()
+  $(week)?.scrollIntoView({block:'nearest'})
+ }
+}
 function taskRow(t){
  const row=el('div','item',''),box=document.createElement('input')
  box.type='checkbox';box.checked=t.done;box.setAttribute('aria-label',t.title)
@@ -247,9 +272,10 @@ function taskRow(t){
  const g=groups.find(g=>g.id===t.group)
  if(g){const badge=el('div','badge',g.name);badge.style.setProperty('--tone',g.color);b.append(badge,document.createElement('br'))}
  b.append(el('span','',t.title))
- if(t.time||t.date&&t.date!==t.week)b.append(el('small','',parse(t.date||t.week).toLocaleDateString('ru',{day:'numeric',month:'short'})+' '+(t.time||'')))
- if(t.alarm&&!t.done)b.append(el('small',new Date(t.alarm)<=new Date()?'late':'','◷ '+stamp(t)))
- row.draggable=true;row.ondragstart=e=>e.dataTransfer.setData('text/weekworker',t.id)
+ const when=parse(t.date||t.week).toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'short'})
+ b.append(el('small','taskDate','Задача · '+when+(t.time?' · '+t.time:'')))
+ if(t.alarm&&!t.done)b.append(el('small',new Date(t.alarm)<=new Date()?'late':'','Напомнить · '+stamp(t)))
+ row.draggable=true;row.ondragstart=e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/weekworker',t.id)}
  row.append(box,b);return row
 }
 let matched=[]
@@ -284,6 +310,7 @@ function render(){
     const open=expanded.has(w.key)||(filtering&&visible.length>0&&!hiddenMatches.has(w.key))
     const b=fold(w.range,open,()=>toggle([w],open))
     b.title=(open?'Свернуть ':'Развернуть ')+w.num
+    weekDrop(b,w.key)
     folds.append(b)
     if(!open)continue
     openCount++
@@ -293,13 +320,7 @@ function render(){
    const h=el('div','weekhead','')
    h.append(el('b','',w.num),el('span','',w.range),el('small','',all.length?count+'/'+all.length:''))
    a.append(h,...visible.map(taskRow),button('add','＋ Добавить задачу',()=>edit(w.key)))
-   a.ondragover=e=>{e.preventDefault();a.classList.add('over')}
-   a.ondragleave=()=>a.classList.remove('over')
-   a.ondrop=e=>{
-    e.preventDefault();a.classList.remove('over')
-    const t=tasks.find(x=>x.id===e.dataTransfer.getData('text/weekworker'))
-    if(t){t.date=day(shift(parse(w.key),(parse(t.date||t.week).getDay()+6)%7));t.week=w.key;save()}
-   }
+   weekDrop(a,w.key)
    grid.append(a)
   }
   if(!hits&&filtering)return
