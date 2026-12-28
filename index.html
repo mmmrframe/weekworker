@@ -136,6 +136,7 @@ button:disabled{opacity:.5;cursor:default}
 <h2 id="heading"></h2>
 <label>Задача<input id="title" required maxlength="500" placeholder="Что нужно сделать?"></label>
 <label>Дата задачи в календаре<input type="date" id="date" min="1900-01-01" max="9998-12-31" required></label>
+<button type="button" class="plain" id="useWeek" style="display:none"></button>
 <div>Группа</div><div class="choices" id="choices"></div><label>Отметка<select id="status"><option value="">Обычная</option><option>Важная</option><option>На стопе</option></select></label>
 <label>Время события (необязательно)<input type="time" id="calTime"></label><label>Напомнить по местному времени<input type="datetime-local" id="alarm"></label>
 <button type="button" class="plain" id="ics">Скачать для календаря (.ics)</button>
@@ -323,13 +324,21 @@ function jump(k){if(k<current())expanded.add(k);year=isoYear(parse(k));reset();$
 $('today').onclick=()=>jump(current())
 $('query').oninput=()=>{hiddenMatches.clear();render()}
 for(const [id,n] of [['prev',-1],['next',1]])$(id).onclick=()=>{year=Math.max(1900,Math.min(9998,year+n));reset();scrollTo(0,0)}
-$('newTask').onclick=()=>edit(year===isoYear(new Date())?current():weeks(year)[0][0].key)
+$('newTask').onclick=()=>edit()
 function edit(k,t){
  editing=t
  choose((t?t.group:selected)||'none')
  $('heading').textContent=t?'Изменить задачу':'Новая задача'
  $('calTime').value=t?.time||''
- $('title').value=t?.title||'';$('date').value=t?.date||k;$('alarm').value=t?.alarm||'';$('status').value=t?.status||''
+ $('title').value=t?.title||'';$('date').value=t?(t.date||t.week):day(new Date())
+ const useWeek=$('useWeek')
+ useWeek.style.display='none'
+ if(!t&&k&&k!==current()){
+  useWeek.textContent='Выбрать понедельник '+parse(k).toLocaleDateString('ru-RU')
+  useWeek.style.display='inline-flex'
+  useWeek.onclick=()=>{$('date').value=k;useWeek.style.display='none'}
+ }
+ $('alarm').value=t?.alarm||'';$('status').value=t?.status||''
  $('remove').style.display=t?'':'none'
  $('editor').showModal();$('title').focus()
 }
