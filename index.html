@@ -195,17 +195,35 @@ const day=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')
 const parse=s=>new Date(s+'T12:00:00')
 function shift(d,n){const x=new Date(d);x.setDate(x.getDate()+n);return x}
 const monday=d=>shift(d,-((d.getDay()+6)%7))
-const isoYear=d=>shift(monday(d),3).getFullYear()
-const current=()=>day(monday(new Date()))
+// Monday–Sunday, clipped at both calendar-year boundaries.
+function periodStart(d){
+ const start=monday(d)
+ return start.getFullYear()===d.getFullYear()?start:new Date(d.getFullYear(),0,1,12)
+}
+function periodEnd(d){
+ const end=shift(monday(d),6)
+ return end.getFullYear()===d.getFullYear()?end:new Date(d.getFullYear(),11,31,12)
+}
+const nextPeriod=d=>shift(periodEnd(d),1)
+function periodMonth(d){
+ const thursday=shift(monday(d),3)
+ return thursday.getFullYear()===d.getFullYear()?thursday.getMonth():d.getMonth()
+}
+const current=()=>day(periodStart(new Date()))
+function dateInPeriod(key,date){
+ const start=parse(key)
+ const target=shift(monday(start),(parse(date).getDay()+6)%7)
+ return day(target>=start&&target<=periodEnd(start)?target:start)
+}
 const months='Январь Февраль Март Апрель Май Июнь Июль Август Сентябрь Октябрь Ноябрь Декабрь'.split(' ')
 const short='янв фев мар апр май июн июл авг сен окт ноя дек'.split(' ')
 function weeks(y){
  const result=months.map(()=>[])
- let d=monday(new Date(y,0,4,12)),n=1
- while(isoYear(d)===y){
-  const end=shift(d,6),m=d.getMonth(),e=end.getMonth()
-  result[shift(d,3).getMonth()].push({key:day(d),num:'W'+pad(n++),range:d.getDate()+(m===e?'':' '+short[m])+'–'+end.getDate()+' '+short[e]})
-  d=shift(d,7)
+ let n=1
+ for(let d=new Date(y,0,1,12);d.getFullYear()===y;d=nextPeriod(d)){
+  const end=periodEnd(d),m=d.getMonth(),e=end.getMonth()
+  const prefix=day(d)===day(end)?'':d.getDate()+(m===e?'':' '+short[m])+'–'
+  result[periodMonth(d)].push({key:day(d),num:'W'+pad(n++),range:prefix+end.getDate()+' '+short[e]})
  }
  return result
 }
@@ -217,7 +235,7 @@ const collapsed=new Set()
 let showPast=false
 function revealWeek(k){
  collapsed.delete(k)
- if(day(shift(parse(k),3)).slice(0,7)<day(shift(parse(current()),3)).slice(0,7))showPast=true
+ if(k<current()&&periodMonth(parse(k))<periodMonth(parse(current())))showPast=true
 }
 $('periods').onclick=()=>{
  showPast=!showPast
@@ -268,7 +286,7 @@ function fold(label,open,action){
  b.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 4l6 6-6 6"/></svg>')
  return b
 }
-let tasks=[],year=isoYear(new Date()),filter='Все',editing=null,locked=false
+let tasks=[],year=new Date().getFullYear(),filter='Все',editing=null,locked=false
 try{tasks=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(tasks))throw Error()}catch{tasks=[];locked=true;alert('Не удалось открыть хранилище. Изменения не сохранятся.')}
 function save(){
  try{if(locked)throw Error();localStorage.setItem(key,JSON.stringify(tasks))}
@@ -294,28 +312,38 @@ function weekDrop(target,week){
   const id=e.dataTransfer.getData('text/weekworker')
   const task=tasks.find(t=>t.id===id)
   if(!task||task.week===week)return
-  const date=parse(task.date||task.week)
-  const offset=Number.isFinite(date.getTime())?(date.getDay()+6)%7:0
-  task.date=day(shift(parse(week),offset))
+  task.date=dateInPeriod(week,task.date||task.week)
   task.week=week
   if(week<current())revealWeek(week)
   save()
   $(week)?.scrollIntoView({block:'nearest'})
  }
 }
+// Old boards stored January dates under the preceding December Monday.
+function normalizePeriod(item){
+ if(!item?.date||!/^\d{4}-\d\d-\d\d$/.test(item.date))return false
+ const d=parse(item.date)
+ if(day(d)!==item.date||item.week!==day(monday(d)))return false
+ const key=day(periodStart(d))
+ if(key===item.week)return false
+ item.week=key
+ return true
+}
 function rollover(){
  if(locked)return
  const now=current()
  let changed=false
  for(const t of tasks){
-  if(t.done||!(t.week<now)||!/^\d{4}-\d\d-\d\d$/.test(t.week)||day(monday(parse(t.week)))!==t.week)continue
+  if(normalizePeriod(t))changed=true
+  if(Array.isArray(t.moves))for(const m of t.moves)if(normalizePeriod(m))changed=true
+  if(t.done||!(t.week<now)||!/^\d{4}-\d\d-\d\d$/.test(t.week)||day(periodStart(parse(t.week)))!==t.week)continue
   if(!Array.isArray(t.moves))t.moves=[]
   while(t.week<now){
-   const next=day(shift(parse(t.week),7))
+   const next=day(nextPeriod(parse(t.week)))
    const {week,date,title,description,assignee,group,status,time}=t
    t.moves.push({week,date,title,description,assignee,group,status,time,next})
    t.week=next
-   t.date=day(shift(parse(next),(parse(date||week).getDay()+6)%7||0))
+   t.date=dateInPeriod(next,date||week)
    changed=true
   }
   if(editing===t&&$('editor').open)$('date').value=t.date
@@ -420,7 +448,7 @@ function render(){
  if(!board.children.length)board.append(el('p','','Задач по этому запросу нет.'),button('plain','Сбросить фильтры',reset))
 }
 function reset(){selected='';collapsed.clear();filter='Все';$('query').value='';render()}
-function jump(k){showPast=false;if(k<current())revealWeek(k);year=isoYear(parse(k));reset();if(k!==current()||matchMedia('(max-width:1050px)').matches)$(k)?.scrollIntoView({block:'start'});else window.scrollTo(0,0)}
+function jump(k){showPast=false;if(k<current())revealWeek(k);year=parse(k).getFullYear();reset();if(k!==current()||matchMedia('(max-width:1050px)').matches)$(k)?.scrollIntoView({block:'start'});else window.scrollTo(0,0)}
 $('today').onclick=()=>jump(current())
 $('query').oninput=()=>{collapsed.clear();render()}
 for(const [id,n] of [['prev',-1],['next',1]])$(id).onclick=()=>{year=Math.max(1900,Math.min(9998,year+n));showPast=false;reset();scrollTo(0,0)}
@@ -476,7 +504,7 @@ function edit(k,t){
  const useWeek=$('useWeek')
  useWeek.style.display='none'
  if(!t&&k&&k!==current()){
-  useWeek.textContent='Выбрать понедельник '+parse(k).toLocaleDateString('ru-RU')
+  useWeek.textContent='Начало периода · '+parse(k).toLocaleDateString('ru-RU')
   useWeek.style.display='inline-flex'
   useWeek.onclick=()=>{$('date').value=k;useWeek.style.display='none'}
  }
@@ -487,7 +515,7 @@ function edit(k,t){
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close())
 $('form').onsubmit=e=>{
  e.preventDefault()
- const title=$('title').value.trim(),week=day(monday(parse($('date').value))),alarm=$('alarm').value
+ const title=$('title').value.trim(),week=day(periodStart(parse($('date').value))),alarm=$('alarm').value
  if(!title)return $('title').focus()
  const adding=$('assignee').value==='+'
  const rawName=cleanName(adding?$('personName').value:$('assignee').value.slice(1))
@@ -500,7 +528,7 @@ $('form').onsubmit=e=>{
  Object.assign(t,{description:$('description').value,assignee,week,time:$('calTime').value,date:$('date').value,title,alarm,group:choice==='none'?'':choice,status:$('status').value})
  $('editor').close();save();if(move){
   if(selected!==choice)selected=''
-  year=isoYear(parse(week));filter='Все';$('query').value=''
+  year=parse(week).getFullYear();filter='Все';$('query').value=''
   if(week<current())revealWeek(week)
   render();$(week)?.scrollIntoView({block:'center'})
  }
@@ -578,7 +606,7 @@ function parseCalendar(raw){
   if(p.RRULE||p.RDATE)series++
   const category=unescapeCal(p.CATEGORIES?.value||'').trim().toLowerCase()
   const group=groups.find(g=>g.name.toLowerCase()===category)?.id||''
-  const t={id:uid(),calendarId,title,week:day(monday(parse(start.date))),date:start.date,time:start.time,group,
+  const t={id:uid(),calendarId,title,week:day(periodStart(parse(start.date))),date:start.date,time:start.time,group,
    done:p.STATUS?.value==='COMPLETED'||p['X-WEEKWORKER-DONE']?.value==='TRUE',
    status:['Важная','На стопе'].includes(p['X-WEEKWORKER-MARK']?.value)?p['X-WEEKWORKER-MARK'].value:'',alarm:''}
   const dur=p.DURATION?.value.match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/)
@@ -660,7 +688,7 @@ $('reviewCalendar').onclick=()=>window.open('?view=sync#calendar-sync','_blank',
 let staging=[]
 function exportList(){
  const scope=$('scope').value
- return scope==='all'?tasks:scope==='filter'?matched:tasks.filter(t=>isoYear(parse(t.week))===year)
+ return scope==='all'?tasks:scope==='filter'?matched:tasks.filter(t=>parse(t.week).getFullYear()===year)
 }
 function updateScope(){
  const n=exportList().length
@@ -702,9 +730,8 @@ $('calFile').onchange=async e=>{
   for(const t of items.slice(0,200)){
    if(week!==t.week){
     week=t.week
-    const w=parse(week),y=isoYear(w)
-    const n=1+Math.round((w-monday(new Date(y,0,4,12)))/604800000)
-    $('calList').append(el('strong','','W'+pad(n)+' · '+w.toLocaleDateString('ru')+' – '+shift(w,6).toLocaleDateString('ru')))
+    const w=parse(week),entry=weeks(w.getFullYear()).flat().find(row=>row.key===week)
+    $('calList').append(el('strong','',entry.num+' · '+entry.range+' '+w.getFullYear()))
    }
    $('calList').append(el('p','',parse(t.date).toLocaleDateString('ru')+' '+t.time+' · '+t.title))
   }
@@ -737,7 +764,7 @@ $('file').onchange=async e=>{
   const copy=JSON.parse(await file.text()),legacy=Array.isArray(copy)
   const a=legacy?copy:copy.tasks
   if(!legacy&&!validGroups(copy.groups))throw Error()
-  if(!Array.isArray(a)||new Set(a.map(t=>t.id)).size!==a.length||!a.every(t=>typeof t.id==='string'&&typeof t.title==='string'&&t.title.trim()&&typeof t.done==='boolean'&&['','Важная','На стопе'].includes(t.status)&&/^\d{4}-\d\d-\d\d$/.test(t.week)&&day(monday(parse(t.week)))===t.week&&typeof t.alarm==='string'&&(!t.alarm||Number.isFinite(Date.parse(t.alarm)))))throw Error()
+  if(!Array.isArray(a)||new Set(a.map(t=>t.id)).size!==a.length||!a.every(t=>typeof t.id==='string'&&typeof t.title==='string'&&t.title.trim()&&typeof t.done==='boolean'&&['','Важная','На стопе'].includes(t.status)&&/^\d{4}-\d\d-\d\d$/.test(t.week)&&day(periodStart(parse(t.week)))===t.week&&typeof t.alarm==='string'&&(!t.alarm||Number.isFinite(Date.parse(t.alarm)))))throw Error()
   if(confirm('Заменить текущие задачи и настройки групп данными из копии? Задач в копии — '+a.length)){if(!legacy&&!saveGroups(copy.groups))return;tasks=a;rollover();rememberPeople(Array.isArray(copy.people)?copy.people:[]);save();$('data').close();reset();check()}
  }catch{alert('Не удалось прочитать копию Weekworker.')}
 }
@@ -776,15 +803,22 @@ if(location.hash==='#calendar-sync'){
  if(window.matchMedia?.('(max-width:1050px)').matches)$(todayKey)?.scrollIntoView({block:'start'})
  function tick(){
   if(todayKey!==current()){
+   const previousYear=parse(todayKey).getFullYear()
    todayKey=current()
    rollover()
-   if(year===isoYear(shift(parse(todayKey),-7)))year=isoYear(parse(todayKey))
+   if(year===previousYear)year=parse(todayKey).getFullYear()
    render()
   }
   check()
  }
  tick()
  setInterval(tick,15000)
+ function scheduleBoundary(){
+  const boundary=nextPeriod(new Date())
+  boundary.setHours(0,0,0,0)
+  setTimeout(()=>{tick();scheduleBoundary()},Math.max(50,boundary-new Date()+50))
+ }
+ scheduleBoundary()
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()})
 }
 </script>
