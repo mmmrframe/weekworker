@@ -66,8 +66,14 @@ form,dialog[open]{display:grid;gap:16px}
 label{display:grid;gap:6px;font-size:13px}
 #description{resize:vertical;min-height:5em}
 .task .description{white-space:pre-wrap;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.archiveTask{margin:6px 0;padding-left:10px;border-left:3px solid var(--line)}
+.archiveTask{margin:6px 0;padding-left:10px;border-left:3px solid #78c9c5}
 .archiveTask .description{display:block}
+.task .transfer{
+ display:flex;align-items:center;gap:5px;width:fit-content;max-width:100%;
+ margin-top:5px;padding:3px 8px 3px 6px;border-radius:7px;
+ color:#066269;background:#d9f4f2;font-size:12px;font-weight:600;line-height:1.4
+}
+.transfer svg{width:16px;height:16px;stroke-width:2.2}
 label input,label select,label textarea{font-size:16px;width:100%}
 .end{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .danger{margin-right:auto}
@@ -351,6 +357,19 @@ function rollover(){
  if(changed)save()
 }
 const prettyDate=k=>parse(k).toLocaleDateString('ru-RU')
+function transferBadge(t,archived){
+ const n=t.moves?.length
+ const unit=n%100>=11&&n%100<=14?'переносов':n%10===1?'перенос':n%10>=2&&n%10<=4?'переноса':'переносов'
+ const date=archived?parse(t.next):null
+ const label=archived?'Перенесена · с '+date.getDate()+' '+short[date.getMonth()]:n+' '+unit
+ const badge=el('small','transfer',label)
+ badge.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 4h1a6 6 0 0 1 0 12H3" stroke-linecap="round"/><path d="M9 10 2 16l7 6Z" fill="currentColor" stroke="none"/></svg>')
+ if(archived){
+  badge.title='Перенесена на неделю с '+prettyDate(t.next)
+  badge.setAttribute('aria-label',badge.title)
+ }
+ return badge
+}
 function taskRow(t,archived=false){
  const row=el('div','item',''),box=document.createElement('input')
  box.type='checkbox';box.checked=t.done;box.setAttribute('aria-label',t.title)
@@ -365,10 +384,10 @@ function taskRow(t,archived=false){
  const when=parse(t.date||t.week).toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'short'})
  b.append(el('small','taskDate','Задача · '+when+(t.time?' · '+t.time:'')))
  if(archived){
-  b.append(el('small','','Перенесена → неделя с '+prettyDate(t.next)))
+  b.append(transferBadge(t,true))
   return b
  }
- if(t.moves?.length)b.append(el('small','','Переносов · '+t.moves.length))
+ if(t.moves?.length)b.append(transferBadge(t,false))
  if(t.alarm&&!t.done)b.append(el('small',new Date(t.alarm)<=new Date()?'late':'','Напомнить · '+stamp(t)))
  row.draggable=true;row.ondragstart=e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/weekworker',t.id)}
  row.append(box,b);return row
