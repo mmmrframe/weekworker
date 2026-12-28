@@ -7,7 +7,7 @@
 *{box-sizing:border-box}
 :root{--ink:#20212d;--muted:#676d80;--line:#e2e4ec;--accent:#5943dc;--soft:#eeebff}
 body{margin:0;background:#f6f7fb;color:var(--ink);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:9px;padding:9px 13px;background:white;min-width:0}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:9px;padding:9px 13px;background:white;min-width:0}
 button{cursor:pointer;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:7px}
 button:hover{background:var(--soft);color:var(--accent)}
 :focus-visible{outline:2px solid #907ff8}
@@ -64,7 +64,11 @@ dialog{width:min(430px,94vw);border:none;border-radius:18px;color:inherit;paddin
 dialog::backdrop{background:#19172c50}
 form,dialog[open]{display:grid;gap:16px}
 label{display:grid;gap:6px;font-size:13px}
-label input,label select{font-size:16px;width:100%}
+#description{resize:vertical;min-height:5em}
+.task .description{white-space:pre-wrap;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.archiveTask{margin:6px 0;padding-left:10px;border-left:3px solid var(--line)}
+.archiveTask .description{display:block}
+label input,label select,label textarea{font-size:16px;width:100%}
 .end{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .danger{margin-right:auto}
 p{line-height:1.5;color:var(--muted)}
@@ -144,6 +148,8 @@ button:disabled{opacity:.5;cursor:default}
 <dialog id="editor"><form id="form">
 <h2 id="heading"></h2>
 <label>Задача<input id="title" required maxlength="500" placeholder="Что нужно сделать?"></label>
+<label>Описание задачи<textarea id="description" rows="3" placeholder="Детали и заметки"></textarea></label>
+<details id="history" hidden><summary>История переносов</summary><div id="moves"></div></details>
 <div class="personField">
 <label for="assignee">Исполнитель</label>
 <div class="personLine">
@@ -281,18 +287,44 @@ function weekDrop(target,week){
   $(week)?.scrollIntoView({block:'nearest'})
  }
 }
-function taskRow(t){
+function rollover(){
+ if(locked)return
+ const now=current()
+ let changed=false
+ for(const t of tasks){
+  if(t.done||!(t.week<now)||!/^\d{4}-\d\d-\d\d$/.test(t.week)||day(monday(parse(t.week)))!==t.week)continue
+  if(!Array.isArray(t.moves))t.moves=[]
+  while(t.week<now){
+   const next=day(shift(parse(t.week),7))
+   const {week,date,title,description,assignee,group,status,time}=t
+   t.moves.push({week,date,title,description,assignee,group,status,time,next})
+   t.week=next
+   t.date=day(shift(parse(next),(parse(date||week).getDay()+6)%7||0))
+   changed=true
+  }
+  if(editing===t&&$('editor').open)$('date').value=t.date
+ }
+ if(changed)save()
+}
+const prettyDate=k=>parse(k).toLocaleDateString('ru-RU')
+function taskRow(t,archived=false){
  const row=el('div','item',''),box=document.createElement('input')
  box.type='checkbox';box.checked=t.done;box.setAttribute('aria-label',t.title)
  box.onchange=()=>{t.done=box.checked;save()}
- const b=button('task'+(t.done?' done':''),'',()=>edit(t.week,t))
+ const b=archived?el('div','task archiveTask',''):button('task'+(t.done?' done':''),'',()=>edit(t.week,t))
  if(t.status)b.append(el('strong',t.status==='Важная'?'star':'paused',t.status==='Важная'?'★ ':'Ⅱ На стопе · '))
  const g=groups.find(g=>g.id===t.group)
  if(g){const badge=el('div','badge',g.name);badge.style.setProperty('--tone',g.color);b.append(badge,document.createElement('br'))}
  b.append(el('span','',t.title))
+ if(t.description)b.append(el('small','description',t.description))
  if(cleanName(t.assignee))b.append(el('small','person','Исполнитель · '+cleanName(t.assignee)))
  const when=parse(t.date||t.week).toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'short'})
  b.append(el('small','taskDate','Задача · '+when+(t.time?' · '+t.time:'')))
+ if(archived){
+  b.append(el('small','','Перенесена → неделя с '+prettyDate(t.next)))
+  return b
+ }
+ if(t.moves?.length)b.append(el('small','','Переносов · '+t.moves.length))
  if(t.alarm&&!t.done)b.append(el('small',new Date(t.alarm)<=new Date()?'late':'','Напомнить · '+stamp(t)))
  row.draggable=true;row.ondragstart=e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/weekworker',t.id)}
  row.append(box,b);return row
@@ -300,6 +332,15 @@ function taskRow(t){
 let matched=[]
 function render(){
  matched=[]
+ const archiveByWeek=new Map()
+ if(filter==='Все')for(const t of tasks){
+  if(!Array.isArray(t.moves))continue
+  for(const m of t.moves){
+   if(!m||typeof m.title!=='string'||(selected&&(m.group||'none')!==selected))continue
+   if(!archiveByWeek.has(m.week))archiveByWeek.set(m.week,[])
+   archiveByWeek.get(m.week).push(m)
+  }
+ }
  $('year').textContent=year
  chips('groups',selected,id=>{selected=id;hiddenMatches.clear();render()})
  $('groups').append(button('plain','Настройка доски',settings))
@@ -322,11 +363,13 @@ function render(){
   for(const w of list){
    const all=tasks.filter(t=>t.week===w.key&&(!selected||(t.group||'none')===selected)),count=all.filter(t=>t.done).length
    total+=all.length;done+=count
-   const visible=all.filter(t=>t.title.toLowerCase().includes(q)&&
+   const matches=t=>[t.title,t.description||''].some(v=>String(v).toLowerCase().includes(q))
+   const archived=(archiveByWeek.get(w.key)||[]).filter(matches)
+   const visible=all.filter(t=>matches(t)&&
     (filter==='Все'||(filter==='Готово'?t.done:!t.done&&(filter==='В работе'?!t.status.includes('стопе'):t.status===(filter==='Важные'?'Важная':filter)))))
-   hits+=visible.length;matched.push(...visible)
+   hits+=visible.length+archived.length;matched.push(...visible)
    if(w.key<current()){
-    const open=expanded.has(w.key)||(filtering&&visible.length>0&&!hiddenMatches.has(w.key))
+    const open=expanded.has(w.key)||(filtering&&(visible.length+archived.length)>0&&!hiddenMatches.has(w.key))
     const b=fold(w.range,open,()=>toggle([w],open))
     b.title=(open?'Свернуть ':'Развернуть ')+w.num
     weekDrop(b,w.key)
@@ -338,7 +381,7 @@ function render(){
    a.id=w.key
    const h=el('div','weekhead','')
    h.append(el('b','',w.num),el('span','',w.range),el('small','',all.length?count+'/'+all.length:''))
-   a.append(h,...visible.map(taskRow),button('add','＋ Добавить задачу',()=>edit(w.key)))
+   a.append(h,...visible.map(t=>taskRow(t)),...archived.map(t=>taskRow(t,true)),button('add','＋ Добавить задачу',()=>edit(w.key)))
    weekDrop(a,w.key)
    grid.append(a)
   }
@@ -403,6 +446,11 @@ function showPeople(t){
 }
 function edit(k,t){
  showPeople(t)
+ $('description').value=t?.description||''
+ const history=Array.isArray(t?.moves)?t.moves.filter(Boolean):[]
+ $('history').hidden=!history.length
+ $('history').open=false
+ $('moves').replaceChildren(...history.map(m=>el('div','',prettyDate(m.week)+' → '+prettyDate(m.next))))
  editing=t
  choose((t?t.group:selected)||'none')
  $('heading').textContent=t?'Изменить задачу':'Новая задача'
@@ -432,7 +480,7 @@ $('form').onsubmit=e=>{
  const move=t.week!==week
  if(!editing)tasks.push(t)
  if(alarm!==t.alarm)t.sent=false
- Object.assign(t,{assignee,week,time:$('calTime').value,date:$('date').value,title,alarm,group:choice==='none'?'':choice,status:$('status').value})
+ Object.assign(t,{description:$('description').value,assignee,week,time:$('calTime').value,date:$('date').value,title,alarm,group:choice==='none'?'':choice,status:$('status').value})
  $('editor').close();save();if(move){
   if(selected!==choice)selected=''
   year=isoYear(parse(week));filter='Все';$('query').value=''
@@ -673,7 +721,7 @@ $('file').onchange=async e=>{
   const a=legacy?copy:copy.tasks
   if(!legacy&&!validGroups(copy.groups))throw Error()
   if(!Array.isArray(a)||new Set(a.map(t=>t.id)).size!==a.length||!a.every(t=>typeof t.id==='string'&&typeof t.title==='string'&&t.title.trim()&&typeof t.done==='boolean'&&['','Важная','На стопе'].includes(t.status)&&/^\d{4}-\d\d-\d\d$/.test(t.week)&&day(monday(parse(t.week)))===t.week&&typeof t.alarm==='string'&&(!t.alarm||Number.isFinite(Date.parse(t.alarm)))))throw Error()
-  if(confirm('Заменить текущие задачи и настройки групп данными из копии? Задач в копии — '+a.length)){if(!legacy&&!saveGroups(copy.groups))return;tasks=a;rememberPeople(Array.isArray(copy.people)?copy.people:[]);save();$('data').close();reset();check()}
+  if(confirm('Заменить текущие задачи и настройки групп данными из копии? Задач в копии — '+a.length)){if(!legacy&&!saveGroups(copy.groups))return;tasks=a;rollover();rememberPeople(Array.isArray(copy.people)?copy.people:[]);save();$('data').close();reset();check()}
  }catch{alert('Не удалось прочитать копию Weekworker.')}
 }
 const allowed=()=>window.Notification&&Notification.permission==='granted'
@@ -706,7 +754,20 @@ if(location.hash==='#calendar-sync'){
  reviewCalendar()
  window.addEventListener('storage',reviewCalendar)
 }else{
-jump(todayKey);check();setInterval(()=>{if(todayKey!==current()){todayKey=current();render()}check()},15000)
+ rollover()
+ jump(todayKey)
+ function tick(){
+  if(todayKey!==current()){
+   todayKey=current()
+   rollover()
+   if(year===isoYear(shift(parse(todayKey),-7)))year=isoYear(parse(todayKey))
+   render()
+  }
+  check()
+ }
+ tick()
+ setInterval(tick,15000)
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()})
 }
 </script>
 </html>
